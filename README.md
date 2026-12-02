@@ -59,7 +59,8 @@ Constantes de escala `n`: `depth_multiple = 0.33`, `width_multiple = 0.25`, `max
 - `modules.py`: bloques atómicos (`Conv`, `Bottleneck`, `C2f`, `SPPF`, `DFL`, `make_anchors`, `dist2bbox`, `Detect`).
 - `model.py`: ensamblaje de `VisionBackbone`, `VisionNeck`, `VisionModel`, función `vision_model` e inspección de tensores (`inspect_forward`).
 - `postprocess.py`: `letterbox`, `preprocess_image`, `nms_pytorch`, `non_max_suppression`, `scale_boxes`, `CLASS_NAMES_ES` y `CLASS_NAMES_EN`.
-- `visualize.py`: paleta de colores (`CLASS_PALETTE`), renderizado de cajas (`draw_detections`) y cuadrícula 2×2 de mapas de activación (`save_feature_maps`).
+- `visualize.py`: paleta de colores por clase (`CLASS_PALETTE`) y por persona (`PERSON_PALETTE`), renderizado de cajas (`draw_detections`) y cuadrícula 2×2 de mapas de activación (`save_feature_maps`).
+- `tracker.py`: rastreador `PersonTracker` en NumPy puro que asigna identificadores secuenciales persistentes (`persona #1`, `persona #2`, ...) entre cuadros de video.
 - `infer.py`: script CLI de inferencia en imágenes y visualización de mapas de características.
 - `live_detect.py`: script de detección en vivo en tiempo real para cámara web, videos e imágenes (ventana nativa o servidor `--web`).
 - `inspect_dataset.py`: script de inspección del mini-dataset y comparación visual (*Ground Truth* vs predicciones de `vision_model`).
@@ -91,7 +92,7 @@ uv pip install --python .venv/bin/python torch numpy pillow opencv-python
 .venv/bin/python live_detect.py --source mi_video.mp4 --save outputs/video_detectado.mp4 --no-show
 ```
 
-Controles en ventana: `q` o `ESC` para salir, `s` para guardar una captura en `outputs/`, y `espacio` para pausar/reanudar. Usa `--lang en` si prefieres etiquetas en inglés.
+Controles en ventana: `q` o `ESC` para salir, `s` para guardar una captura en `outputs/`, y `espacio` para pausar/reanudar. Usa `--lang en` si prefieres etiquetas en inglés. Cada nueva persona detectada recibe un identificador secuencial (`persona #1`, `persona #2`, ...) persistente entre cuadros mediante `PersonTracker` y un contorno de color distinto tomado de `PERSON_PALETTE`.
 
 ### Inferencia académica y mapas de características
 
