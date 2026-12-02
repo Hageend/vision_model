@@ -175,3 +175,4 @@ class PersonTracker:
                 to_delete.append(tid)
         for tid in to_delete:
             del self._tracks[tid]
+
