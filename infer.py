@@ -177,17 +177,28 @@ def main() -> None:
     if not pretrained_loaded:
         print("\n[AVISO ACADEMICO] El modelo se ejecuto con pesos aleatorios (sin entrenar).")
 
+    person_ids: list[int | None] = []
+    next_pid = 1
+    for row in detections.tolist():
+        if int(row[5]) == 0:
+            person_ids.append(next_pid)
+            next_pid += 1
+        else:
+            person_ids.append(None)
+
     if len(detections) > 0:
         print("\nTop detecciones:")
-        for row in detections[:15].tolist():
+        for i, row in enumerate(detections[:15].tolist()):
             x1, y1, x2, y2, conf, cls_id_f = row
             cls_id = int(cls_id_f)
             name = class_names[cls_id] if 0 <= cls_id < len(class_names) else f"cls_{cls_id}"
-            print(f"  - {name:<18} conf={conf:.3f}  bbox=[{x1:6.1f}, {y1:6.1f}, {x2:6.1f}, {y2:6.1f}]")
+            pid = person_ids[i]
+            display_name = f"{name} #{pid}" if pid is not None else name
+            print(f"  - {display_name:<18} conf={conf:.3f}  bbox=[{x1:6.1f}, {y1:6.1f}, {x2:6.1f}, {y2:6.1f}]")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     det_path = args.output_dir / "detections.png"
-    annotated = draw_detections(image_rgb, detections, class_names=class_names)
+    annotated = draw_detections(image_rgb, detections, class_names=class_names, person_ids=person_ids)
     annotated.save(det_path)
     print(f"\nImagen anotada guardada en: {det_path}")
 

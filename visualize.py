@@ -22,6 +22,8 @@ from postprocess import CLASS_NAMES_ES
 
 __all__ = (
     "CLASS_PALETTE",
+    "PERSON_PALETTE",
+    "color_for_detection",
     "draw_detections",
     "save_feature_maps",
 )
@@ -34,6 +36,33 @@ CLASS_PALETTE: tuple[tuple[int, int, int], ...] = (
     (255, 111, 221),   # 3: autobus
     (162, 255, 11),    # 4: telefono celular
 )
+
+# Paleta de 16 colores vibrantes para diferenciar cada persona (#1, #2, ...)
+PERSON_PALETTE: tuple[tuple[int, int, int], ...] = (
+    (30, 144, 255),    # #1  azul brillante
+    (255, 68, 79),     # #2  rojo coral
+    (0, 220, 130),     # #3  verde esmeralda
+    (255, 196, 0),     # #4  amarillo dorado
+    (180, 75, 255),    # #5  violeta
+    (0, 215, 235),     # #6  cian
+    (255, 115, 30),    # #7  naranja
+    (255, 70, 175),    # #8  rosa fuerte
+    (130, 235, 40),    # #9  lima
+    (90, 110, 255),    # #10 indigo
+    (255, 150, 120),   # #11 salmon
+    (0, 175, 175),     # #12 turquesa oscuro
+    (230, 215, 60),    # #13 mostaza
+    (200, 50, 120),    # #14 frambuesa
+    (70, 210, 255),    # #15 celeste
+    (165, 120, 255),   # #16 lavanda
+)
+
+
+def color_for_detection(cls_id: int, person_id: int | None = None) -> tuple[int, int, int]:
+    """Devuelve un color RGB unico por persona cuando `person_id` esta definido."""
+    if person_id is not None:
+        return PERSON_PALETTE[(person_id - 1) % len(PERSON_PALETTE)]
+    return CLASS_PALETTE[cls_id % len(CLASS_PALETTE)]
 
 _INFERNO_STOPS = np.array(
     [
@@ -96,6 +125,8 @@ def draw_detections(
     image_rgb: np.ndarray,
     detections: torch.Tensor | np.ndarray,
     class_names: Sequence[str] = CLASS_NAMES_ES,
+    person_ids: Sequence[int | None] | None = None,
+    number_persons: bool = True,
 ) -> Image.Image:
     """Dibuja cajas delimitadoras y etiquetas de confianza sobre una imagen RGB."""
     pil_img = Image.fromarray(image_rgb.copy()).convert("RGB")
@@ -111,14 +142,23 @@ def draw_detections(
     font_size = max(round(max(h, w) * 0.018), 12)
     font, supports_unicode = _load_font(font_size)
 
-    for row in dets:
+    next_pid = 1
+    for i, row in enumerate(dets):
         x1, y1, x2, y2, conf, cls_id_f = row[:6]
         cls_id = int(cls_id_f)
-        color = CLASS_PALETTE[cls_id % len(CLASS_PALETTE)]
+
+        pid: int | None = None
+        if person_ids is not None:
+            pid = person_ids[i]
+        elif number_persons and cls_id == 0:
+            pid = next_pid
+            next_pid += 1
+
+        color = color_for_detection(cls_id, pid)
         txt_color = _text_color_for_bg(color)
 
         name = class_names[cls_id] if 0 <= cls_id < len(class_names) else f"cls_{cls_id}"
-        label = f"{name} {conf:.2f}"
+        label = f"{name} #{pid} {conf:.2f}" if pid is not None else f"{name} {conf:.2f}"
         if not supports_unicode:
             label = _ascii_fallback(label)
 

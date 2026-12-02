@@ -31,7 +31,8 @@ if str(_HERE) not in sys.path:
 
 from model import VisionModel
 from postprocess import CLASS_NAMES_EN, CLASS_NAMES_ES, non_max_suppression, scale_boxes
-from visualize import CLASS_PALETTE
+from tracker import PersonTracker
+from visualize import color_for_detection
 
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
@@ -143,6 +144,8 @@ def draw_boxes_cv2(
     class_names: Sequence[str],
     fps: float,
     device_label: str,
+    person_ids: Sequence[int | None] | None = None,
+    total_persons: int | None = None,
     show_hints: bool = True,
 ) -> np.ndarray:
     """Dibuja recuadros, etiquetas de clase y HUD informativo sobre el frame BGR."""
@@ -153,18 +156,20 @@ def draw_boxes_cv2(
     thickness = max(lw - 1, 1)
 
     dets = detections.detach().cpu().numpy() if len(detections) > 0 else np.empty((0, 6))
-    for row in dets:
+    for i, row in enumerate(dets):
         x1, y1, x2, y2, conf, cls_id_f = row[:6]
         cls_id = int(cls_id_f)
         ix1, iy1, ix2, iy2 = int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2))
 
-        r, g, b = CLASS_PALETTE[cls_id % len(CLASS_PALETTE)]
+        pid = person_ids[i] if person_ids is not None else None
+        r, g, b = color_for_detection(cls_id, pid)
         color_bgr = (b, g, r)
         luma = 0.299 * r + 0.587 * g + 0.114 * b
         txt_bgr = (104, 31, 17) if luma > 150 else (255, 255, 255)
 
         raw_name = class_names[cls_id] if 0 <= cls_id < len(class_names) else f"cls_{cls_id}"
-        label = _ascii_label(f"{raw_name} {conf:.2f}")
+        label_raw = f"{raw_name} #{pid} {conf:.2f}" if pid is not None else f"{raw_name} {conf:.2f}"
+        label = _ascii_label(label_raw)
 
         cv2.rectangle(out, (ix1, iy1), (ix2, iy2), color_bgr, lw, lineType=cv2.LINE_AA)
 
@@ -188,6 +193,8 @@ def draw_boxes_cv2(
         )
 
     hud_text = f"vision_model | {device_label} | FPS: {fps:4.1f} | Objetos: {len(dets)}"
+    if total_persons is not None:
+        hud_text += f" | Personas vistas: {total_persons}"
     (hw, hh), hb = cv2.getTextSize(hud_text, cv2.FONT_HERSHEY_SIMPLEX, 0.58, 1)
     overlay = out.copy()
     cv2.rectangle(overlay, (10, 10), (24 + hw, 24 + hh + hb), (20, 24, 32), -1)
@@ -358,7 +365,16 @@ def main() -> None:
         t0 = time.perf_counter()
         dets = _detect_frame(model, frame, args.imgsz, args.conf, args.iou, device, use_fp16)
         dt = max(time.perf_counter() - t0, 1e-6)
-        annotated = draw_boxes_cv2(frame, dets, class_names, 1.0 / dt, str(device), show_hints=False)
+        person_ids = PersonTracker().update(dets)
+        annotated = draw_boxes_cv2(
+            frame,
+            dets,
+            class_names,
+            1.0 / dt,
+            str(device),
+            person_ids=person_ids,
+            show_hints=False,
+        )
         if args.save:
             args.save.parent.mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(args.save), annotated)
@@ -399,6 +415,7 @@ def main() -> None:
     frame_idx = 0
     last_annotated: np.ndarray | None = None
     snapshots_dir = _HERE / "outputs"
+    tracker = PersonTracker(iou_threshold=0.25, max_age=30, person_class_id=0)
 
     try:
         while True:
@@ -409,6 +426,7 @@ def main() -> None:
 
                 t0 = time.perf_counter()
                 dets = _detect_frame(model, frame, args.imgsz, args.conf, args.iou, device, use_fp16)
+                person_ids = tracker.update(dets)
                 dt = max(time.perf_counter() - t0, 1e-6)
                 inst_fps = 1.0 / dt
                 smooth_fps = inst_fps if smooth_fps == 0.0 else 0.9 * smooth_fps + 0.1 * inst_fps
@@ -419,6 +437,8 @@ def main() -> None:
                     class_names,
                     smooth_fps,
                     str(device),
+                    person_ids=person_ids,
+                    total_persons=tracker.total_seen,
                     show_hints=not args.no_show and not args.web,
                 )
                 last_annotated = annotated
